@@ -1,9 +1,10 @@
-import { Aperture, FlaskConical, Frame, Layers3, LibraryBig } from 'lucide-react'
+import { Aperture, FlaskConical, Frame, Layers3, LibraryBig, Waves } from 'lucide-react'
 import { MaterialShelf } from '../features/materials'
 import { LayoutControls, PaperCanvas } from '../features/layout'
 import { ExposureDesk } from '../features/exposure'
 import { DevelopedCanvas, RinseDesk } from '../features/rinse'
 import { CollectionShelf } from '../features/collection'
+import { BathBench, BathArchive } from '../features/bath'
 import { paperSize } from '../shared/paper'
 import { useDarkroom } from './useDarkroom'
 
@@ -13,7 +14,7 @@ export function App() {
   const format = paperSize(showing ? showing.plate.format : room.plate.format)
   const status = room.exposure.timer.phase === 'running' ? '曝光中'
     : room.exposure.timer.phase === 'paused' ? '曝光已暂停'
-    : room.rinse.running ? '显影中' : showing ? room.rinse.progress === 1 ? '已显影' : '待冲洗' : '排版中'
+    : room.rinse.running ? '显影中' : room.bath.view !== 'idle' ? '同槽对比' : showing ? room.rinse.progress === 1 ? '已显影' : '待冲洗' : '排版中'
 
   return <>
     <header className="masthead">
@@ -48,6 +49,12 @@ export function App() {
             room.setShowPrint(true)
             room.rinse.start()
           }}/>
+          <div className="queue-section">
+            <button type="button" className="secondary wide" disabled={!room.sheet || room.rinse.running} onClick={room.addToBath}>
+              <Waves size={15}/>加入待洗组{room.pending.length > 0 ? `（${room.pending.length}）` : ''}
+            </button>
+            <p className="queue-hint">曝好的纸可直接收入待洗组；单张冲洗与同槽冲洗会在下方各算一次再比较。</p>
+          </div>
           <div className="layout-section">
             <h2>纸面设置</h2>
             <LayoutControls plate={room.plate} selected={room.selected} locked={room.locked} select={id => {
@@ -59,6 +66,37 @@ export function App() {
             }} change={room.edit} reorder={room.reorder} remove={room.remove}/>
           </div>
         </aside>
+        <BathBench pending={room.pending} volume={room.bath.volume} capacity={room.bath.capacity} plans={room.bath.plans}
+          changes={room.bath.changes} blocked={room.bath.check.blocked} blockedIds={room.bath.check.blockedIds} view={room.bath.view}
+          comparison={room.bath.comparison} setVolume={room.bath.setVolume} setPlan={room.bath.setPlan} addChange={room.bath.addChange}
+          updateChange={room.bath.updateChange} removeChange={room.bath.removeChange} runSeparate={room.bath.runSeparate}
+          runCombined={room.bath.runCombined} runBoth={room.bath.runBoth} showPlan={room.bath.showPlan}
+          removePending={room.removePending} renamePending={room.renamePending} clearPending={room.clearPending}
+          saveBath={(title, rendered) => {
+            const comparison = room.bath.comparison
+            if (!comparison.combined || !rendered) return false
+            const images = new Map(rendered.sheets.map(item => [item.id, item]))
+            return room.baths.save({
+              volume: comparison.combined.volume,
+              waterUsed: comparison.combined.waterUsed,
+              maxConcentration: comparison.combined.maxConcentration,
+              sheets: comparison.sheets.flatMap(row => {
+                const image = images.get(row.id)
+                if (!row.combined || !image) return []
+                return [{
+                  id: row.id, title: row.title,
+                  entry: row.combined.entry, lift: row.combined.lift, develop: row.combined.develop, progress: row.combined.progress,
+                  stainLight: row.combined.stainLight, stainDeep: row.combined.stainDeep,
+                  soloStainLight: row.separate.stainLight, soloStainDeep: row.separate.stainDeep,
+                  deltaLight: row.deltaLight, deltaDeep: row.deltaDeep,
+                  image: image.image, soloImage: image.soloImage,
+                }]
+              }),
+              events: comparison.combined.events.map(event => ({ at: event.at, kind: event.kind, title: event.title, detail: event.detail })),
+            }, title)
+          }}
+          saveError={room.baths.error}/>
+        <BathArchive records={room.baths.records} error={room.baths.error} remove={room.baths.remove}/>
         <CollectionShelf prints={room.collection.prints} compared={room.collection.compared} ready={room.rinse.progress === 1} locked={room.active}
           error={room.collection.error} save={room.save} remove={room.collection.remove} compare={room.collection.compare} restore={room.restore}/>
       </div>

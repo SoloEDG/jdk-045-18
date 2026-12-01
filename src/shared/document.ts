@@ -35,3 +35,40 @@ export interface PrintRecord {
   image: string
   recipe: ExposureRecipe
 }
+
+export type BathEventKind = 'fill' | 'enter' | 'lift' | 'change'
+
+export interface BathEventRecord {
+  at: number
+  kind: BathEventKind
+  title?: string
+  detail: string
+}
+
+export interface BathSheetRecord {
+  id: string
+  title: string
+  entry: number
+  lift: number
+  develop: number
+  progress: number
+  stainLight: number
+  stainDeep: number
+  soloStainLight: number
+  soloStainDeep: number
+  deltaLight: number
+  deltaDeep: number
+  image: string
+  soloImage: string
+}
+
+export interface BathRecord {
+  id: string
+  title: string
+  date: string
+  volume: number
+  waterUsed: number
+  maxConcentration: number
+  sheets: BathSheetRecord[]
+  events: BathEventRecord[]
+}

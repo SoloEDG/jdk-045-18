@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ExposedSheet, ExposureRecipe, MaterialId, PaperFormat, PlacedObject } from '../shared/document'
 import { placeObject, startingPlate } from '../features/layout'
 import { illuminate, useExposure } from '../features/exposure'
 import { printImage, useRinse } from '../features/rinse'
+import { useBath, useBathArchive } from '../features/bath'
+import type { PendingSheet } from '../features/bath'
 import { useCollection } from '../features/collection'
+import { paperSize } from '../shared/paper'
 
 export function useDarkroom() {
   const [plate, setPlate] = useState(startingPlate)
@@ -12,9 +15,13 @@ export function useDarkroom() {
   const [intensity, setIntensity] = useState(0.8)
   const [sheet, setSheet] = useState<ExposedSheet | null>(null)
   const [showPrint, setShowPrint] = useState(false)
+  const [pending, setPending] = useState<PendingSheet[]>([])
+  const sheetNumber = useRef(0)
   const exposure = useExposure()
   const rinse = useRinse()
   const collection = useCollection()
+  const bath = useBath(pending)
+  const baths = useBathArchive()
   const locked = exposure.timer.phase === 'running' || rinse.running
   const active = locked || exposure.timer.phase === 'paused'
 
@@ -56,6 +63,17 @@ export function useDarkroom() {
     setShowPrint(false)
   }
 
+  function addToBath() {
+    if (!sheet) return
+    const format = paperSize(sheet.plate.format).label
+    sheetNumber.current += 1
+    setPending(current => [...current, {
+      id: crypto.randomUUID(),
+      title: `纸 ${String(sheetNumber.current).padStart(2, '0')} · ${format} ${sheet.seconds}s`,
+      exposed: sheet,
+    }])
+  }
+
   return {
     plate, selected, select, add, edit, reorder,
     remove: (id: string) => {
@@ -63,7 +81,12 @@ export function useDarkroom() {
       select(null)
     },
     format: (format: PaperFormat) => setPlate(current => ({ ...current, format })),
-    restore, sheet, showPrint, setShowPrint, seconds, setSeconds, intensity, setIntensity, locked, active, exposure, rinse, collection,
+    restore, sheet, showPrint, setShowPrint, seconds, setSeconds, intensity, setIntensity, locked, active, exposure, rinse, collection, bath, baths,
+    pending,
+    addToBath,
+    removePending: (id: string) => setPending(current => current.filter(item => item.id !== id)),
+    renamePending: (id: string, title: string) => setPending(current => current.map(item => item.id === id ? { ...item, title: title.trim() || item.title } : item)),
+    clearPending: () => setPending([]),
     expose: () => {
       setSheet(null)
       setShowPrint(false)
